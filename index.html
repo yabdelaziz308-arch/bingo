@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2b2d2b">
+<meta name="description" content="Play bingo against the computer with numbers or your own words, or print cards for a group.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Bingo</title>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 class="wordmark" aria-label="Bingo"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></h1>
+    <p id="score"></p>
+    <button class="quiet" id="sound" type="button"></button>
+    <button class="quiet" id="leave" type="button">Leave game</button>
+  </header>
+
+  <main>
+    <section class="screen" id="setup" aria-labelledby="setup-title">
+      <div class="heading">
+        <h2 id="setup-title" tabindex="-1">Set up your game</h2>
+        <div class="bar">
+          <button class="button" id="to-print" type="button">Print cards</button>
+          <button class="button main" id="to-choose" type="button">Pick a card</button>
+        </div>
+      </div>
+      <fieldset class="win-set">
+        <legend>How to win</legend>
+        <div class="tiles" id="win-tiles"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Card size</legend>
+        <div class="tiles" id="size-tiles"></div>
+      </fieldset>
+      <fieldset>
+        <legend>On the cards</legend>
+        <div class="tiles" id="content-tiles"></div>
+      </fieldset>
+      <div id="words-field">
+        <label for="words">Your words, one per line</label>
+        <textarea id="words" rows="7" dir="auto" spellcheck="false" aria-describedby="words-count"></textarea>
+        <p id="words-count" role="status"></p>
+      </div>
+    </section>
+
+    <section class="screen" id="choose" aria-labelledby="choose-title" hidden>
+      <div class="heading">
+        <div>
+          <h2 id="choose-title" tabindex="-1">Pick your card</h2>
+          <p>The big one is yours. Tap another card to take it instead, or tap two squares to swap them.</p>
+        </div>
+        <div class="bar">
+          <button class="button" data-back type="button">Back</button>
+          <button class="button main" id="start" type="button">Start game</button>
+        </div>
+      </div>
+      <div class="hand">
+        <div id="mine"></div>
+        <div id="others"></div>
+      </div>
+    </section>
+
+    <section class="screen" id="play" aria-label="Game" hidden>
+      <div id="you"></div>
+      <div id="ball" aria-hidden="true"></div>
+      <div class="message">
+        <p id="status" role="status" tabindex="-1"></p>
+        <p id="how-to"></p>
+      </div>
+      <div id="trail" aria-hidden="true"></div>
+      <div id="opponent">
+        <h2>Computer</h2>
+        <div id="computer"></div>
+      </div>
+      <div class="bar" id="play-bar">
+        <button class="button main" id="draw" type="button">Draw next</button>
+        <button class="button" id="auto" type="button">Draw automatically</button>
+        <button class="button main" id="again" type="button">Play again</button>
+        <button class="button" id="change" type="button">Change the game</button>
+      </div>
+    </section>
+
+    <section class="screen" id="print" aria-labelledby="print-title" hidden>
+      <div class="heading">
+        <div>
+          <h2 id="print-title" tabindex="-1">Print cards</h2>
+          <p id="print-summary"></p>
+        </div>
+        <div class="bar">
+          <button class="button" data-back type="button">Back</button>
+          <button class="button main" id="print-now" type="button">Print</button>
+        </div>
+      </div>
+      <div class="print-count">
+        <label for="print-count">How many cards</label>
+        <input id="print-count" type="number" inputmode="numeric" min="1" max="100" value="10">
+      </div>
+      <div id="print-preview" aria-hidden="true"></div>
+    </section>
+  </main>
+</div>
+<div id="print-area"></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bingo</title>
+<style>
+  :root {
+    --paper: #f3f6fb; --ink: #1c2b4a; --muted: #5a6885; --rule: #b9c6de;
+    --cell: #ffffff; --mark: #ffd84d; --red: #c62f3b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 24px 16px;
+    background: var(--paper); color: var(--ink);
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 28px; }
+  h2 { margin: 0; font-size: 18px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  #status { min-height: 48px; margin: 12px 0 20px; font-size: 18px; }
+  .boards { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .letters { display: flex; gap: 14px; margin: 4px 0 10px; font-size: 26px; font-weight: 700; color: var(--muted); }
+  .letters .hit { color: var(--red); text-decoration: line-through; text-decoration-thickness: 3px; }
+  .card { display: grid; grid-template-columns: repeat(5, 1fr); border: 2px solid var(--ink); background: var(--rule); gap: 1px; }
+  .cell {
+    aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 0;
+    display: grid; place-items: center;
+    background: var(--cell); color: var(--ink);
+    font: 600 22px/1 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  button.cell:not(:disabled):hover { background: #e2eafa; }
+  .cell.marked { background: var(--mark); }
+  .cell.line { color: var(--red); text-decoration: line-through; text-decoration-thickness: 2px; }
+  .cell.last, .cell.picked { box-shadow: inset 0 0 0 3px var(--ink); }
+  :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; position: relative; z-index: 1; }
+  .action {
+    padding: 10px 18px; border: 2px solid var(--ink); border-radius: 6px;
+    background: var(--ink); color: #fff; font: 600 16px "Segoe UI", system-ui, sans-serif;
+  }
+  .action.plain { background: transparent; color: var(--ink); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .foot { margin-top: 24px; color: var(--muted); }
+  [hidden] { display: none !important; }
+  @media (max-width: 640px) {
+    .boards { grid-template-columns: 1fr; gap: 28px; }
+    #computer { max-width: 240px; }
+    #computer .cell { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Bingo</h1>
+    <div class="actions">
+      <button class="action plain" id="shuffle">Shuffle</button>
+      <button class="action" id="start">Start game</button>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+  <div class="boards">
+    <section aria-labelledby="you-title">
+      <h2 id="you-title">Your card</h2>
+      <div class="letters" id="you-letters"></div>
+      <div class="card" id="you"></div>
+    </section>
+    <section aria-labelledby="computer-title">
+      <h2 id="computer-title">Computer</h2>
+      <div class="letters" id="computer-letters"></div>
+      <div class="card" id="computer"></div>
+    </section>
+  </div>
+  <p class="foot">Take turns calling a number. It gets marked on both cards. Every full row, column or diagonal crosses off a letter, and the first to cross off all of BINGO wins. <span id="score"></span></p>
+</main>
+
+<script>
+// ---------- Rules (no page access here) ----------
+const LINES = [];
+for (let i = 0; i < 5; i++) {
+  LINES.push([0, 1, 2, 3, 4].map(j => i * 5 + j)); // row
+  LINES.push([0, 1, 2, 3, 4].map(j => j * 5 + i)); // column
+}
+LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+
+function newCard() {
+  const card = Array.from({ length: 25 }, (_, i) => i + 1);
+  for (let i = 24; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [card[i], card[j]] = [card[j], card[i]];
+  }
+  return card;
+}
+
+const fullLines = (card, called) => LINES.filter(line => line.every(i => called.has(card[i])));
+
+// The computer looks only at its own card: it prefers lines that are nearly full.
+function computerPick(card, called) {
+  let best = [], bestScore = -1;
+  card.forEach((number, i) => {
+    if (called.has(number)) return;
+    let score = 0;
+    for (const line of LINES) {
+      if (line.includes(i)) score += 4 ** line.filter(k => called.has(card[k])).length;
+    }
+    if (score > bestScore) { bestScore = score; best = [number]; }
+    else if (score === bestScore) best.push(number);
+  });
+  return best[Math.floor(Math.random() * best.length)];
+}
+
+function result(youCard, computerCard, called) {
+  const you = fullLines(youCard, called).length >= 5;
+  const computer = fullLines(computerCard, called).length >= 5;
+  if (you && computer) return 'draw';
+  return you ? 'you' : computer ? 'computer' : null;
+}
+
+// ---------- Page ----------
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const score = { you: 0, computer: 0, draw: 0 };
+  let phase = 'setup'; // setup | you | computer | over
+  let cards, called, last, picked, youStart = true;
+
+  function setup() {
+    phase = 'setup';
+    cards = { you: newCard(), computer: newCard() };
+    called = new Set();
+    last = picked = null;
+    render('Arrange your card: tap two numbers to swap them, or shuffle. Then start.');
+  }
+
+  function start() {
+    picked = null;
+    if (youStart) {
+      phase = 'you';
+      render('You go first. Call a number from your card.');
+    } else {
+      computerTurn('The computer goes first.');
+    }
+    youStart = !youStart;
+  }
+
+  function computerTurn(message) {
+    phase = 'computer';
+    render(message);
+    setTimeout(() => call(computerPick(cards.computer, called), 'computer'), 900);
+  }
+
+  function call(number, who) {
+    called.add(number);
+    last = number;
+    const said = who === 'you' ? `You called ${number}.` : `The computer called ${number}.`;
+    const winner = result(cards.you, cards.computer, called);
+    if (winner) {
+      phase = 'over';
+      score[winner]++;
+      const end = {
+        you: 'Bingo! You win.',
+        computer: 'Bingo for the computer. It wins this one.',
+        draw: 'You both finished on the same number. It\'s a draw.'
+      }[winner];
+      render(`${said} ${end}`);
+    } else if (who === 'you') {
+      computerTurn(`${said} The computer is choosing…`);
+    } else {
+      phase = 'you';
+      render(`${said} Your turn.`);
+    }
+  }
+
+  function tap(i) {
+    if (phase === 'setup') {
+      if (picked === null) picked = i;
+      else {
+        const c = cards.you;
+        [c[i], c[picked]] = [c[picked], c[i]];
+        picked = null;
+      }
+      render();
+    } else if (phase === 'you' && !called.has(cards.you[i])) {
+      call(cards.you[i], 'you');
+    }
+  }
+
+  function render(message) {
+    if (message) $('status').textContent = message;
+    for (const who of ['you', 'computer']) {
+      const lines = fullLines(cards[who], called);
+      const inLine = new Set(lines.flat());
+      const show = who === 'you' || phase === 'over';
+      [...$(who + '-letters').children].forEach((el, i) => el.classList.toggle('hit', i < lines.length));
+      $(who + '-letters').setAttribute('aria-label', `${Math.min(lines.length, 5)} of 5 lines complete`);
+      [...$(who).children].forEach((el, i) => {
+        const number = cards[who][i], marked = called.has(number);
+        el.textContent = show ? number : '';
+        el.classList.toggle('marked', show && marked);
+        el.classList.toggle('line', show && inLine.has(i));
+        el.classList.toggle('last', show && number === last);
+        if (who === 'you') {
+          el.classList.toggle('picked', picked === i);
+          el.disabled = phase === 'over' || (phase !== 'setup' && marked);
+          el.setAttribute('aria-label', number + (marked ? ', called' : ''));
+        }
+      });
+    }
+    $('computer-title').textContent = phase === 'over' ? 'Computer' : 'Computer (hidden until the end)';
+    $('shuffle').hidden = phase !== 'setup';
+    $('start').hidden = phase !== 'setup' && phase !== 'over';
+    $('start').textContent = phase === 'over' ? 'New game' : 'Start game';
+    $('score').textContent = `Score: you ${score.you}, computer ${score.computer}, draws ${score.draw}.`;
+  }
+
+  for (const who of ['you', 'computer']) {
+    $(who + '-letters').setAttribute('role', 'img');
+    for (const letter of 'BINGO') {
+      const el = document.createElement('span');
+      el.textContent = letter;
+      $(who + '-letters').append(el);
+    }
+    for (let i = 0; i < 25; i++) {
+      const el = document.createElement(who === 'you' ? 'button' : 'div');
+      el.className = 'cell';
+      if (who === 'you') el.onclick = () => tap(i);
+      $(who).append(el);
+    }
+  }
+  $('shuffle').onclick = setup;
+  $('start').onclick = () => (phase === 'over' ? setup() : start());
+  setup();
+}
+</script>
+</body>
+</html>
