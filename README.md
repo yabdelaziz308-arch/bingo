@@ -13,6 +13,8 @@ Choose how to win, a card size (3 × 3, 4 × 4 or 5 × 5) and what goes on the c
 - **5 lines:** you and the computer take turns calling from your cards. Each full row, column or diagonal stamps a letter. Stamp all of BINGO first to win.
 - **A row, Four corners or Full card:** a new ball comes up every 5 seconds. Find it on your card, tap it, and press **BINGO!** before the computer calls it. A ball you miss goes back in and comes up again later.
 
+Choose **Easy** for a computer that makes mistakes and 8 seconds for each ball instead of 5.
+
 You can use your own words in any language, including Arabic. They are saved only in your browser.
 
 **Print cards** makes up to 100 cards, four to a page, with a call list for the person reading them out.

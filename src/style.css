@@ -147,7 +147,7 @@ button.cell:focus-visible { outline: 3px solid var(--ink); outline-offset: -5px;
 
 /* ---------- Setup ---------- */
 #setup { display: grid; grid-template-columns: 5fr 4fr; gap: 28px 40px; }
-#setup .heading, #setup .win-set, #words-field { grid-column: 1 / -1; }
+#setup .heading, #setup .win-set, #setup .level-set, #words-field { grid-column: 1 / -1; }
 #setup .heading { margin-bottom: 0; }
 legend, label[for] { margin-bottom: 10px; font-size: 21px; font-weight: 600; }
 .tiles { display: flex; gap: 14px; }
@@ -176,6 +176,8 @@ legend, label[for] { margin-bottom: 10px; font-size: 21px; font-weight: 600; }
 }
 .samples b:first-child { rotate: -7deg; }
 .samples b:last-child { margin-left: -8px; rotate: 6deg; }
+.level-set .tile { min-height: 84px; }
+.level-set .mini { width: 50px; }
 #words-field label { display: block; }
 textarea, .print-count input {
   border: 2px solid var(--edge); border-radius: 14px; background: var(--table-low); color: var(--chalk); caret-color: var(--lime);

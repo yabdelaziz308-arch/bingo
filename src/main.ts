@@ -1,14 +1,14 @@
 import '@fontsource-variable/baloo-bhaijaan-2/index.css';
 import './style.css';
 import { Board, make, textSize } from './board';
-import { computerPick } from './computer';
+import { computerPick, overlooksBall } from './computer';
 import { celebrate, enter, isSoundOn, moveFrom, play, rollIn, shake, toggleSound } from './effects';
 import { buildPreview, buildPrint } from './print';
 import {
   getProgress, getWinner, makePool, newCard, parseWords, putBack, shuffled, swap, wordsNeeded,
   type Card, type Winner, type WinRule,
 } from './rules';
-import { cleanSettings, loadSettings, saveSettings, WIN_LABEL, type Settings } from './settings';
+import { cleanSettings, loadSettings, saveSettings, WIN_LABEL, type Level, type Settings } from './settings';
 import { fillTiles } from './setup';
 
 type Player = 'you' | 'computer';
@@ -18,10 +18,10 @@ type Turn = Player | 'caller' | 'over';
 
 const SCREENS: Screen[] = ['setup', 'choose', 'play', 'print'];
 const COMPUTER_DELAY = 1000;
-/** Milliseconds. A ball stays up for BALL_TIME, or until you ask for the next one. */
+/** Milliseconds. A ball stays up for its BALL_TIME, or until you ask for the next one. */
 const TICK = 100;
 const READY_TIME = 1500;
-const BALL_TIME = 5000;
+const BALL_TIME: Record<Level, number> = { easy: 8000, normal: 5000 };
 const AFTER_STAMP_TIME = 1200;
 /** How long the computer takes to call bingo once its card is done. */
 const CLAIM_TIME = 3000;
@@ -71,6 +71,7 @@ let cards: Record<Player, Card> = { you: [], computer: [] };
 let turn: Turn = 'over';
 let queue: string[] = [];
 let calls: string[] = [];
+/** What is stamped on the computer's card. In the 5 lines game this is every call. */
 let called = new Set<string>();
 /** What is stamped on your card. When balls are drawn, only the ones you tapped. */
 let stamped = new Set<string>();
@@ -112,7 +113,7 @@ function changeSettings(change: Partial<Settings>): void {
 function renderSetup(): void {
   const active = document.activeElement;
   const focused = active instanceof HTMLInputElement && active.type === 'radio' ? active : null;
-  fillTiles({ win: find('win-tiles'), size: find('size-tiles'), content: find('content-tiles') }, settings, changeSettings);
+  fillTiles({ win: find('win-tiles'), size: find('size-tiles'), content: find('content-tiles'), level: find('level-tiles') }, settings, changeSettings);
   if (focused) document.querySelector<HTMLInputElement>(`input[name="${focused.name}"]:checked`)?.focus();
   renderWords();
 }
@@ -234,7 +235,7 @@ function computerTurn(message: string): void {
   turn = 'computer';
   render(message);
   turnTimer = setTimeout(() => {
-    const item = computerPick(cards.computer, settings.size, called);
+    const item = computerPick(cards.computer, settings.size, called, settings.level === 'easy');
     if (!call(item)) {
       turn = 'you';
       render(`Computer called ${quote(item)}. Your turn.`);
@@ -260,7 +261,7 @@ function tick(): void {
     ballLeft -= TICK;
     if (ballLeft <= 0) drawNext();
   }
-  const share = claimLeft === null ? ballLeft / BALL_TIME : claimLeft / CLAIM_TIME;
+  const share = claimLeft === null ? ballLeft / BALL_TIME[settings.level] : claimLeft / CLAIM_TIME;
   ballEl.style.setProperty('--left', String(Math.max(0, share)));
 }
 
@@ -274,18 +275,24 @@ function drawNext(): void {
   if (paused) setPaused(false);
   const before = calls[0];
   const missed = before !== undefined && cards.you.includes(before) && !stamped.has(before);
-  if (missed) putBack(queue, before);
-  ballLeft = BALL_TIME;
+  // The computer can overlook a ball too, in easy mode.
+  const overlooked = before !== undefined && cards.computer.includes(before) && !called.has(before);
+  if (missed || overlooked) putBack(queue, before);
+  ballLeft = BALL_TIME[settings.level];
   const item = queue.pop();
   if (item === undefined) return;
 
-  called.add(item);
+  if (!overlooksBall(settings.level === 'easy')) called.add(item);
   calls.unshift(item);
   showBall();
   play('ball');
   if (isDone('computer')) {
     claimLeft = CLAIM_TIME;
     render(`${quote(item)}. The computer is about to call bingo!`);
+  } else if (stamped.has(item)) {
+    // Back again because the computer overlooked it.
+    ballLeft = AFTER_STAMP_TIME;
+    render(`${quote(item)} again. You already have it.`);
   } else if (missed) render(`You missed ${quote(before)}. Now find ${quote(item)}.`);
   else render(`Find ${quote(item)}.`);
 }

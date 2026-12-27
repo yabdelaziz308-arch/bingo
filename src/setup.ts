@@ -1,6 +1,6 @@
 import { make } from './board';
 import { allLines, corners, rows, type Content, type Size, type WinRule } from './rules';
-import { WIN_LABEL, type Settings } from './settings';
+import { WIN_LABEL, type Level, type Settings } from './settings';
 
 interface Option {
   value: string;
@@ -54,7 +54,7 @@ function fill(root: HTMLElement, name: string, options: Option[], selected: stri
 }
 
 export function fillTiles(
-  roots: { win: HTMLElement; size: HTMLElement; content: HTMLElement },
+  roots: { win: HTMLElement; size: HTMLElement; content: HTMLElement; level: HTMLElement },
   settings: Settings,
   onPick: (change: Partial<Settings>) => void,
 ): void {
@@ -88,5 +88,26 @@ export function fillTiles(
     ],
     settings.content,
     (value) => onPick({ content: value as Content }),
+  );
+  const lines = settings.win === 'lines';
+  fill(
+    roots.level,
+    'level',
+    [
+      {
+        value: 'easy',
+        label: 'Easy',
+        note: lines ? 'The computer makes careless choices' : '8 seconds for each ball, and the computer misses some',
+        picture: miniCard(3, [1, 6]),
+      },
+      {
+        value: 'normal',
+        label: 'Normal',
+        note: lines ? 'The computer always tries to win' : '5 seconds for each ball, and the computer misses nothing',
+        picture: miniCard(3, [0, 1, 2, 4, 6, 8]),
+      },
+    ],
+    settings.level,
+    (value) => onPick({ level: value as Level }),
   );
 }

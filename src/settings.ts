@@ -1,6 +1,9 @@
 import type { Content, Game, Size, WinRule } from './rules';
 
+export type Level = 'easy' | 'normal';
+
 export interface Settings extends Game {
+  level: Level;
   content: Content;
   words: string;
 }
@@ -28,6 +31,7 @@ export function cleanSettings(raw: Partial<Record<keyof Settings, unknown>>): Se
     size: oneOf<Size>([3, 4, 5], Number(raw.size), 5),
     content: oneOf<Content>(['numbers', 'words'], raw.content, 'numbers'),
     win: oneOf<WinRule>(['lines', 'row', 'corners', 'full'], raw.win, 'lines'),
+    level: oneOf<Level>(['easy', 'normal'], raw.level, 'normal'),
     words: typeof raw.words === 'string' ? raw.words : SAMPLE_WORDS,
   };
 }

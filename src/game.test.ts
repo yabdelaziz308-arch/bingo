@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computerPick } from './computer';
+import { computerPick, overlooksBall } from './computer';
 import {
   allLines, getProgress, getWinner, makePool, newCard, parseWords, putBack, shuffled, wordsNeeded,
   type Game, type Size, type WinRule,
@@ -126,11 +126,29 @@ describe('computer', () => {
   });
 });
 
+describe('easy mode', () => {
+  const tries = Array.from({ length: 2000 });
+
+  it('sometimes misses the best choice, but still calls a free item', () => {
+    const picks = tries.map(() => computerPick(count(25), 5, called(1, 2, 3, 4), true));
+    expect(picks).toContain('5');
+    expect(new Set(picks).size).toBeGreaterThan(5);
+    for (const taken of ['1', '2', '3', '4']) expect(picks).not.toContain(taken);
+  });
+
+  it('overlooks some balls, and none in normal mode', () => {
+    const missed = tries.filter(() => overlooksBall(true)).length;
+    expect(missed).toBeGreaterThan(0);
+    expect(missed).toBeLessThan(tries.length);
+    expect(tries.some(() => overlooksBall(false))).toBe(false);
+  });
+});
+
 describe('settings', () => {
   it('replaces anything invalid with the defaults', () => {
     const defaults = cleanSettings({});
-    expect(defaults).toMatchObject({ size: 5, content: 'numbers', win: 'lines' });
-    expect(cleanSettings({ size: 9, content: 'x', win: null, words: 4 })).toEqual(defaults);
+    expect(defaults).toMatchObject({ size: 5, content: 'numbers', win: 'lines', level: 'normal' });
+    expect(cleanSettings({ size: 9, content: 'x', win: null, words: 4, level: 'x' })).toEqual(defaults);
     expect(cleanSettings({ size: '3', win: 'full' })).toMatchObject({ size: 3, win: 'full' });
   });
 });
