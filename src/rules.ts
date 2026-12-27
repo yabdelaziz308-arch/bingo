@@ -50,6 +50,12 @@ export function shuffled<T>(items: readonly T[]): T[] {
   return copy;
 }
 
+/** Puts a missed ball back in to come up again later. Balls are drawn from the end. */
+export function putBack(queue: string[], item: string): void {
+  // Never straight back on top, unless it is the only ball left.
+  queue.splice(Math.floor(Math.random() * queue.length), 0, item);
+}
+
 /** One word per line, without blanks or repeats. */
 export function parseWords(text: string): string[] {
   const words = new Map<string, string>();

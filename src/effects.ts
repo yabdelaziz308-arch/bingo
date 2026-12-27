@@ -44,6 +44,14 @@ export function rollIn(ball: HTMLElement): void {
   );
 }
 
+export function shake(el: HTMLElement): void {
+  if (calm()) return;
+  el.animate(
+    [0, -6, 5, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+    { duration: 260, easing: 'ease-out' },
+  );
+}
+
 /** Spills bingo balls down the table. */
 export function celebrate(items: string[]): void {
   if (calm()) return;
@@ -91,11 +99,12 @@ export function toggleSound(): void {
   play('stamp');
 }
 
-type Sound = 'stamp' | 'miss' | 'win' | 'lose';
+type Sound = 'stamp' | 'ball' | 'wrong' | 'win' | 'lose';
 /** Notes as [start pitch, end pitch, delay, length]. */
 const NOTES: Record<Sound, [number, number, number, number][]> = {
   stamp: [[230, 90, 0, 0.12]],
-  miss: [[420, 380, 0, 0.06]],
+  ball: [[420, 380, 0, 0.06]],
+  wrong: [[170, 140, 0, 0.16]],
   win: [[523, 523, 0, 0.16], [659, 659, 0.12, 0.16], [784, 784, 0.24, 0.16], [1047, 1047, 0.36, 0.4]],
   lose: [[330, 320, 0, 0.2], [262, 247, 0.18, 0.35]],
 };

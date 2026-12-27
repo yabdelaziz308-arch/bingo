@@ -66,7 +66,7 @@ export function fillTiles(
     wins.map((win) => ({
       value: win,
       label: WIN_LABEL[win],
-      note: win === 'lines' ? 'Take turns calling' : 'Balls drawn at random',
+      note: win === 'lines' ? 'Take turns calling' : 'Find each ball and tap it',
       picture: winPicture(win, settings.size),
     })),
     settings.win,

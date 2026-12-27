@@ -2,10 +2,10 @@ import '@fontsource-variable/baloo-bhaijaan-2/index.css';
 import './style.css';
 import { Board, make, textSize } from './board';
 import { computerPick } from './computer';
-import { celebrate, enter, isSoundOn, moveFrom, play, rollIn, toggleSound } from './effects';
+import { celebrate, enter, isSoundOn, moveFrom, play, rollIn, shake, toggleSound } from './effects';
 import { buildPreview, buildPrint } from './print';
 import {
-  getWinner, makePool, newCard, parseWords, shuffled, swap, wordsNeeded,
+  getProgress, getWinner, makePool, newCard, parseWords, putBack, shuffled, swap, wordsNeeded,
   type Card, type Winner, type WinRule,
 } from './rules';
 import { cleanSettings, loadSettings, saveSettings, WIN_LABEL, type Settings } from './settings';
@@ -18,7 +18,13 @@ type Turn = Player | 'caller' | 'over';
 
 const SCREENS: Screen[] = ['setup', 'choose', 'play', 'print'];
 const COMPUTER_DELAY = 1000;
-const AUTO_DELAY = 1500;
+/** Milliseconds. A ball stays up for BALL_TIME, or until you ask for the next one. */
+const TICK = 100;
+const READY_TIME = 1500;
+const BALL_TIME = 5000;
+const AFTER_STAMP_TIME = 1200;
+/** How long the computer takes to call bingo once its card is done. */
+const CLAIM_TIME = 3000;
 const OPTION_COUNT = 4;
 const TRAIL_LENGTH = 6;
 const MAX_PRINT = 100;
@@ -30,9 +36,9 @@ const END_MESSAGE: Record<Winner, string> = {
 };
 const HOW_TO: Record<WinRule, string> = {
   lines: 'Each full row, column or diagonal stamps a letter. Stamp all of BINGO first to win.',
-  row: 'Fill any row, from side to side, before the computer does.',
-  corners: 'Fill all four corners before the computer does.',
-  full: 'Fill your whole card before the computer does.',
+  row: 'Find each ball on your card and tap it before time runs out. Fill a row from side to side, then press BINGO!',
+  corners: 'Find each ball on your card and tap it before time runs out. Fill all four corners, then press BINGO!',
+  full: 'Find each ball on your card and tap it before time runs out. Fill the whole card, then press BINGO!',
 };
 
 function find<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -47,8 +53,9 @@ const trailEl = find('trail');
 const playEl = find('play');
 const wordsInput = find<HTMLTextAreaElement>('words');
 const printCount = find<HTMLInputElement>('print-count');
-const drawButton = find('draw');
-const autoButton = find('auto');
+const bingoButton = find('bingo');
+const nextButton = find('next');
+const pauseButton = find('pause');
 const againButton = find('again');
 const soundButton = find('sound');
 
@@ -65,9 +72,14 @@ let turn: Turn = 'over';
 let queue: string[] = [];
 let calls: string[] = [];
 let called = new Set<string>();
+/** What is stamped on your card. When balls are drawn, only the ones you tapped. */
+let stamped = new Set<string>();
 let youStart = true;
 let turnTimer: number | undefined;
-let autoTimer: number | undefined;
+let clock: number | undefined;
+let paused = false;
+let ballLeft = 0;
+let claimLeft: number | null = null;
 
 const mineBoard = new Board(tapToSwap);
 const youBoard = new Board(tapToCall);
@@ -149,7 +161,7 @@ function take(option: number, from: HTMLElement): void {
   // The two cards trade places, so the others stay where they are.
   swap(options, chosen, option);
   picked = null;
-  play('miss');
+  play('ball');
   renderHand();
   moveFrom(fromRect, mineBoard.el);
   const returned = find('others').children[option - 1] as HTMLElement;
@@ -192,15 +204,20 @@ function start(): void {
   cards = { you: options[chosen], computer: newCard(pool, settings.size) };
   calls = [];
   called = new Set();
+  // Taking turns marks both cards, so they share one set.
+  stamped = settings.win === 'lines' ? called : new Set();
   ballEl.replaceChildren();
   trailEl.replaceChildren();
 
   if (settings.win !== 'lines') {
     turn = 'caller';
     queue = shuffled(pool);
-    show('play', drawButton);
-    render('Draw the first ball.');
-    drawButton.focus();
+    paused = false;
+    claimLeft = null;
+    ballLeft = READY_TIME;
+    clock = setInterval(tick, TICK);
+    show('play', statusEl);
+    render('Get ready…');
     return;
   }
   show('play', statusEl);
@@ -227,14 +244,81 @@ function computerTurn(message: string): void {
 
 function tapToCall(position: number): void {
   const item = cards.you[position];
+  if (turn === 'caller') return stampBall(item, position);
   if (turn !== 'you' || called.has(item)) return;
   if (!call(item)) computerTurn(`You called ${quote(item)}. Computer is choosing…`);
 }
 
+/** Runs the clock for the ball on show and for the computer's bingo call. */
+function tick(): void {
+  if (paused) return;
+  if (claimLeft !== null) {
+    // No more balls now: this one is your last chance.
+    claimLeft -= TICK;
+    if (claimLeft <= 0) return finish('computer');
+  } else {
+    ballLeft -= TICK;
+    if (ballLeft <= 0) drawNext();
+  }
+  const share = claimLeft === null ? ballLeft / BALL_TIME : claimLeft / CLAIM_TIME;
+  ballEl.style.setProperty('--left', String(Math.max(0, share)));
+}
+
+function isDone(who: Player): boolean {
+  const { done, needed } = getProgress(cards[who], settings, who === 'you' ? stamped : called);
+  return done >= needed;
+}
+
 function drawNext(): void {
+  if (turn !== 'caller' || claimLeft !== null) return;
+  if (paused) setPaused(false);
+  const before = calls[0];
+  const missed = before !== undefined && cards.you.includes(before) && !stamped.has(before);
+  if (missed) putBack(queue, before);
+  ballLeft = BALL_TIME;
   const item = queue.pop();
-  if (turn !== 'caller' || item === undefined) return;
-  if (!call(item)) render(cards.you.includes(item) ? `${quote(item)} is on your card.` : `${quote(item)} isn't on your card.`);
+  if (item === undefined) return;
+
+  called.add(item);
+  calls.unshift(item);
+  showBall();
+  play('ball');
+  if (isDone('computer')) {
+    claimLeft = CLAIM_TIME;
+    render(`${quote(item)}. The computer is about to call bingo!`);
+  } else if (missed) render(`You missed ${quote(before)}. Now find ${quote(item)}.`);
+  else render(`Find ${quote(item)}.`);
+}
+
+function stampBall(item: string, position: number): void {
+  if (paused || stamped.has(item)) return;
+  if (item !== calls[0]) {
+    play('wrong');
+    shake(youBoard.el.querySelectorAll<HTMLElement>('.cell')[position]);
+    render(calls[0] === undefined ? 'Wait for the first ball.' : `That's ${quote(item)}. Find ${quote(calls[0])}.`);
+    return;
+  }
+  stamped.add(item);
+  ballLeft = Math.min(ballLeft, AFTER_STAMP_TIME);
+  play('stamp');
+  render(isDone('you') ? 'Your card is done. Press BINGO!' : `Got ${quote(item)}.`);
+}
+
+function claim(): void {
+  if (turn !== 'caller' || paused) return;
+  if (isDone('you')) return finish('you');
+  const { done, needed } = getProgress(cards.you, settings, stamped);
+  play('wrong');
+  shake(bingoButton);
+  render(`Not yet. You have ${done} of ${needed}.`);
+}
+
+function setPaused(value: boolean): void {
+  paused = value;
+  const ball = calls[0];
+  if (paused) render('Paused.');
+  else if (ball === undefined) render('Get ready…');
+  else render(stamped.has(ball) ? `Got ${quote(ball)}.` : `Find ${quote(ball)}.`);
 }
 
 /** Marks an item on both cards. Returns true if that ended the game. */
@@ -244,9 +328,14 @@ function call(item: string): boolean {
   showBall();
   const winner = getWinner(cards.you, cards.computer, settings, called);
   if (!winner) {
-    play(cards.you.includes(item) ? 'stamp' : 'miss');
+    play('stamp');
     return false;
   }
+  finish(winner);
+  return true;
+}
+
+function finish(winner: Winner): void {
   stopTimers();
   turn = 'over';
   score[winner]++;
@@ -258,7 +347,6 @@ function call(item: string): boolean {
     play('win');
     celebrate(calls);
   }
-  return true;
 }
 
 function makeBall(item: string): HTMLElement {
@@ -279,18 +367,7 @@ function showBall(): void {
 
 function stopTimers(): void {
   clearTimeout(turnTimer);
-  clearInterval(autoTimer);
-  autoTimer = undefined;
-}
-
-function toggleAuto(): void {
-  if (autoTimer === undefined) {
-    autoTimer = setInterval(drawNext, AUTO_DELAY);
-    drawNext();
-  } else {
-    stopTimers();
-  }
-  render();
+  clearInterval(clock);
 }
 
 function render(message?: string): void {
@@ -300,14 +377,16 @@ function render(message?: string): void {
   playEl.classList.toggle('over', over);
   playEl.dataset.turn = turn;
   youBoard.update({
-    game: settings, card: cards.you, text, called, last, strip: true,
-    isDisabled: (item) => turn !== 'you' || called.has(item),
+    game: settings, card: cards.you, text, called: stamped, last: settings.win === 'lines' ? last : null, strip: true,
+    isDisabled: (item) => stamped.has(item) || !(turn === 'you' || (turn === 'caller' && !paused)),
   });
   computerBoard.update({ game: settings, card: cards.computer, text, called, last, strip: true, faceDown: !over });
 
-  drawButton.hidden = turn !== 'caller';
-  autoButton.hidden = turn !== 'caller';
-  autoButton.textContent = autoTimer === undefined ? 'Draw automatically' : 'Pause';
+  for (const button of [bingoButton, nextButton, pauseButton]) button.hidden = turn !== 'caller';
+  bingoButton.classList.toggle('ready', isDone('you'));
+  nextButton.toggleAttribute('disabled', claimLeft !== null);
+  pauseButton.textContent = paused ? 'Continue' : 'Pause';
+  playEl.classList.toggle('paused', paused && !over);
   againButton.hidden = !over;
   find('change').hidden = !over;
   find('leave').hidden = over;
@@ -366,8 +445,12 @@ wordsInput.addEventListener('input', () => {
 find('to-choose').addEventListener('click', openChoose);
 find('to-print').addEventListener('click', openPrint);
 find('start').addEventListener('click', start);
-drawButton.addEventListener('click', drawNext);
-autoButton.addEventListener('click', toggleAuto);
+bingoButton.addEventListener('click', claim);
+nextButton.addEventListener('click', drawNext);
+pauseButton.addEventListener('click', () => setPaused(!paused));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && turn === 'caller') setPaused(true);
+});
 againButton.addEventListener('click', openChoose);
 find('change').addEventListener('click', backToSetup);
 find('leave').addEventListener('click', backToSetup);

@@ -211,8 +211,19 @@ textarea:focus-visible, .print-count input:focus-visible { outline-offset: 0; }
   --ball: 220px; grid-area: ball; width: var(--ball); height: var(--ball); border-radius: 50%;
   background: rgb(0 0 0 / 0.28); box-shadow: inset 0 6px 14px rgb(0 0 0 / 0.45);
 }
+/* The lime ring runs down with the time left for this ball. */
+#ball { position: relative; isolation: isolate; }
+#play[data-turn="caller"] #ball::before {
+  content: ""; position: absolute; z-index: -1; inset: -9px; border-radius: 50%;
+  background: conic-gradient(var(--lime) calc(var(--left, 0) * 1turn), var(--table-low) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+}
+.paused #ball, .paused #you .grid { opacity: 0.25; }
+.button.ready { animation: ready 0.7s var(--ease) infinite alternate; }
+@keyframes ready { to { transform: scale(1.08); } }
 .message { grid-area: message; }
-#status { min-height: 1.1em; font-size: 32px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
+#status { min-height: 1.15em; font-size: 32px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
 #how-to { margin-top: 6px; max-width: 48ch; color: var(--chalk-soft); }
 #trail { --ball: 58px; grid-area: trail; display: flex; gap: 8px; height: var(--ball); }
 #trail .ball { opacity: 0.8; }

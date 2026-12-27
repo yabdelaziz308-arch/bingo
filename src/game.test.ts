@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computerPick } from './computer';
 import {
-  allLines, getProgress, getWinner, makePool, newCard, parseWords, shuffled, wordsNeeded,
+  allLines, getProgress, getWinner, makePool, newCard, parseWords, putBack, shuffled, wordsNeeded,
   type Game, type Size, type WinRule,
 } from './rules';
 import { cleanSettings } from './settings';
@@ -92,6 +92,20 @@ describe('winning', () => {
         expect(getWinner(you, computer, game, done)).not.toBeNull();
       }
     }
+  });
+});
+
+describe('missed balls', () => {
+  it('go back in, but not as the very next ball', () => {
+    for (let i = 0; i < 200; i++) {
+      const queue = count(3);
+      putBack(queue, 'missed');
+      expect([...queue].sort()).toEqual(['1', '2', '3', 'missed']);
+      expect(queue.at(-1)).toBe('3');
+    }
+    const empty: string[] = [];
+    putBack(empty, 'missed');
+    expect(empty).toEqual(['missed']);
   });
 });
 
